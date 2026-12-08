@@ -1,13 +1,9 @@
-
-
-[t2-arch-packages: only the drivers/gpu/drm/amd/ part; the rest (drivers/gpu/drm/drm_displayid_internal.h, drivers/gpu/drm/drm_edid.c, include/drm/drm_connector.h, include/drm/drm_modes.h) is in linux-omarchy itself]
-
-diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
---- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
-+++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c
-@@ -7189,6 +7189,11 @@ static void fill_stream_properties_from_drm_display_mode(
+diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
+--- a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
++++ b/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm_connector.c
+@@ -983,6 +983,11 @@ STATIC_IFN_KUNIT void fill_stream_properties_from_drm_display_mode(
  
- 	stream->output_color_space = get_output_color_space(timing_out, connector_state);
+ 	stream->output_color_space = amdgpu_dm_get_output_color_space(timing_out, connector_state);
  	stream->content_type = get_output_content_type(connector_state);
 +
 +	/* DisplayID Type VII pass-through timings. */
@@ -15,9 +11,9 @@ diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c b/drivers/gpu/drm
 +		stream->timing.dsc_fixed_bits_per_pixel_x16 = info->dp_dsc_bpp_x16;
 +	}
  }
+ EXPORT_IF_KUNIT(fill_stream_properties_from_drm_display_mode);
  
- static void fill_audio_info(struct audio_info *audio_info,
-@@ -7714,6 +7719,7 @@ create_stream_for_sink(struct drm_connector *connector,
+@@ -1463,6 +1468,7 @@ create_stream_for_sink(struct drm_connector *connector,
  	struct drm_display_mode mode;
  	struct drm_display_mode saved_mode;
  	struct drm_display_mode *freesync_mode = NULL;
@@ -25,7 +21,7 @@ diff --git a/drivers/gpu/drm/amd/display/amdgpu_dm/amdgpu_dm.c b/drivers/gpu/drm
  	bool native_mode_found = false;
  	bool recalculate_timing = false;
  	bool scale = dm_state->scaling != RMX_OFF;
-@@ -7805,6 +7811,16 @@ create_stream_for_sink(struct drm_connector *connector,
+@@ -1554,6 +1560,16 @@ create_stream_for_sink(struct drm_connector *connector,
  		}
  	}
  

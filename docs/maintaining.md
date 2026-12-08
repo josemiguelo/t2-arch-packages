@@ -48,10 +48,22 @@ of `apple_t2_vhci_hcd` in `/etc/modules-load.d/t2.conf`, run `sudo
 limine-mkinitcpio`, check with `lsinitcpio` that `t2bce_vhci` is in the image,
 and reboot. The new package renames them on install; nothing renames them back.
 
-`t2-wireless-dkms` also tracks a kernel version (`_kver`): when
-`linux-omarchy` moves to a new minor, `kernel` reports it left out and
-`t2-dkms-guard` (0.2) holds that kernel back until its sources move to that
-release by hand (`T2_DKMS_GUARD_ALLOW_SKIP=1` lets it through without it).
+`t2-wireless-dkms`, `t2-amdgpu-dkms`, `t2-i915-dkms` and `t2-thunderbolt-dkms`
+rebuild in-tree drivers from kernel.org sources (`_kver`), limited to that
+minor: when `linux-omarchy` moves to a new one, `kernel` reports them left out
+and `t2-dkms-guard` holds that kernel back until their sources move to it by
+hand (`T2_DKMS_GUARD_ALLOW_SKIP=1` lets it through without them). The move
+(7.2.15 to 7.3.6 on 2026-12-08): the kernel.org tarball of the version
+linux-omarchy is built from (no stable-review patch: check `_rcpatch`);
+`omarchy-patch-check` for linux-omarchy's own patches on those paths; each
+package's patches tried on the new tree with no fuzz (KaiT2en's newer versions
+of the same patch where the pinned one doesn't fit, rebased copies vendored
+where none does); a build against the new `linux-omarchy-headers`; then the
+guard over all of them (`kait2en-sync kernel`, or the guard with
+`T2_DKMS_GUARD_SRC` and the headers package). Publish them with a
+`t2-dkms-guard` that checks a transaction's new DKMS versions (0.3), installed
+before the update that brings the kernel: pacman runs the hooks that exist
+when a transaction starts, so an older guard refuses it.
 
 ## Build and release
 

@@ -1,4 +1,4 @@
-# The kernel's Broadcom Wi-Fi and Bluetooth drivers from Linux 7.2.15, with
+# The kernel's Broadcom Wi-Fi and Bluetooth drivers from Linux 7.3.6, with
 # KaiT2en's Apple fixes, DKMS. They replace the in-tree modules from updates/.
 # Replaces t2-bluetooth-dkms (the same Bluetooth part, which this grew from).
 #
@@ -44,25 +44,25 @@
 # upstream, each now gated on Apple boards ("apple," board type); on the
 # MacBookPro16,1's BCM4364 they do what they did at 7e9903c (2026-11-11, 0027
 # as sent upstream), and 0002-0004, 0006-0013 and 0015-0027 are unchanged. The 7.3 rebase of 2026-11-10 didn't touch these. Wi-Fi ported
-# 2026-11-12.
+# 2026-11-12. Moved to 7.3.6 on 2026-12-08 with the same pin: all 27 apply
+# without fuzz (line offsets only).
 #
-# The sources must match the kernel the modules load into: linux-omarchy 7.2.x
-# is kernel.org 7.2.15 (no stable-review patch) plus patches of its own. Its
-# Bluetooth ones touch only btusb/btintel*, not replaced here; of its two
-# brcmfmac ones, 0680 (missing D3 ack without WoWL) is KaiT2en's 0015, and 0681
-# (port authorized after a firmware 4-way handshake offload; the BCM4364
-# doesn't offload it) is carried as omarchy-0681-*.patch, applied first (from
-# omarchy-pkgs bbe598b4). bin/omarchy-patch-check flags new ones.
-# BUILD_EXCLUSIVE_KERNEL keeps it to 7.2.x -omarchy kernels: a 7.3 kernel keeps
+# The sources must match the kernel the modules load into: linux-omarchy 7.3.x
+# is kernel.org 7.3.6 (no stable-review patch) plus patches of its own. Its
+# Bluetooth ones touch only btusb/btintel*, not replaced here; its one brcmfmac
+# patch, 0680 (missing D3 ack without WoWL), is KaiT2en's 0015. 0681 (port
+# authorized after a firmware 4-way handshake offload), carried on 7.2, is in
+# 7.3 itself (omarchy-pkgs 66e44666). bin/omarchy-patch-check flags new ones.
+# BUILD_EXCLUSIVE_KERNEL keeps it to 7.3.x -omarchy kernels: another minor keeps
 # its stock drivers (without these fixes, Bluetooth LE devices included) until
-# this package moves to 7.3 sources.
+# this package moves to its sources; t2-dkms-guard holds such a kernel back.
 #
 # Patches: https://github.com/kaiT2en/KaiT2en-Fedora  patches/runtime/wireless
 
 pkgname=t2-wireless-dkms
-_kver=7.2.15
+_kver=7.3.6
 _modname=t2-wireless
-pkgver=7.2.15.r26.fd6e0cf
+pkgver=7.3.6.r26.fd6e0cf
 pkgrel=1
 pkgdesc="Broadcom Wi-Fi and Bluetooth drivers with KaiT2en's Apple fixes (resume, LE devices, AWDL), DKMS"
 arch=('any')
@@ -79,13 +79,11 @@ _commit=fd6e0cf90f4a3c02b3a7e3493ba42eab1934dc33
 _patches=(0001 0002 0003 0004 0005 0006 0007 0008 0009 0010 0011 0012
           0013 0014 0015 0016 0017 0018 0019 0020 0021 0022 0023 0024
           0025 0026 0027)
-_omarchy=(omarchy-0681-wifi-brcmfmac-report-port-authorized-for-4-way-hs-offload.patch)
 source=("https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-${_kver}.tar.xz"
-        "kait2en::git+${_repo}#commit=${_commit}"
-        "${_omarchy[@]}")
+        "kait2en::git+${_repo}#commit=${_commit}")
 noextract=("linux-${_kver}.tar.xz")
-sha256sums=('d0f6b1d7324c937ccaeb5c4ca7084bfcf71db2edb3e2d3a31f0ad83a681809ab'
-            'SKIP' 'SKIP')
+sha256sums=('8183d475a76a0faffa92d6cd500af421f589dfd0300a0f1060bb875e11d45723'
+            'SKIP')
 
 pkgver() {
   cd kait2en
@@ -105,9 +103,6 @@ prepare() {
     "linux-${_kver}/drivers/net/wireless/broadcom/brcm80211"
   cd src
   local p f
-  for p in "${_omarchy[@]}"; do
-    patch -p1 --forward --no-backup-if-mismatch < "$srcdir/$p"
-  done
   for p in "${_patches[@]}"; do
     f=$(ls "$srcdir"/kait2en/patches/runtime/wireless/"$p"-*.patch)
     patch -p1 --forward --no-backup-if-mismatch < "$f"
@@ -151,7 +146,7 @@ package() {
       i=$((i + 1))
     done
     echo 'AUTOINSTALL="yes"'
-    echo '# t2-arch-packages: Linux 7.2 sources, for stock Omarchy 7.2.x kernels only'
-    echo 'BUILD_EXCLUSIVE_KERNEL="^7\.2\.[0-9]+-[0-9]+-omarchy$"'
+    echo '# t2-arch-packages: Linux 7.3 sources, for stock Omarchy 7.3.x kernels only'
+    echo 'BUILD_EXCLUSIVE_KERNEL="^7\.3\.[0-9]+-[0-9]+-omarchy$"'
   } > "$dst/dkms.conf"
 }

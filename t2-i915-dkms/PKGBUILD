@@ -1,4 +1,4 @@
-# The kernel's i915 and drm_display_helper from Linux 7.2.15 with KaiT2en's
+# The kernel's i915 and drm_display_helper from Linux 7.3.6 with KaiT2en's
 # Apple patches, DKMS, for T2 MacBook Pros whose Intel iGPU drives the panel
 # (the 13" ones always; MacBookPro15,1/16,1 once they boot on the iGPU, hybrid
 # mode, with t2gmux-dkms and t2-amdgpu-dkms):
@@ -16,27 +16,34 @@
 #         up to 3 times, without lowering the link rate: the panel came out of
 #         every S3 in hybrid mode not answering AUX, dark until the next
 #         modeset (MacBookPro16,1, 2026-11-16); and no Apple PSR (0002) on
-#         those Macs: PSR blocks that retrain, and dies at the first wake
+#         those Macs: PSR blocks that retrain, and dies at the first wake.
+#         Ported to 7.3's link recovery state machine on 2026-12-08: the
+#         retrains start at the first failure and stop at a pass; at the last
+#         failure the usual fallback takes over, so it can't loop
+# On 7.3.6 (2026-12-08): KaiT2en's 0001 and 0002 at the pin apply as they are;
+# 0003 doesn't (7.3 added QUIRK_ENABLE_DPCD_BACKLIGHT where it adds its quirk),
+# so a copy rebased onto 7.3.6 is vendored under the same name and used in its
+# place, the same changes otherwise.
 # Replaces the in-tree modules from updates/. drm_display_helper is shared with
 # amdgpu: 0001 only changes a quirk table, no symbol, so amdgpu keeps loading.
 #
-# The sources must match the kernel the modules load into: linux-omarchy 7.2.x
-# is kernel.org 7.2.15 plus patches of its own; its 17 i915 ones (0400-0410,
-# 0420, 0430, 0440, 0443, 0475, 0477; none in drm/display) are not carried:
-# they're for Lunar/Panther Lake, Panel Replay, Dell and HP panels, DSB and PSR2
-# (which 0004 turns off here), or wake the panel at probe, where this one answers
-# anyway (0477); nothing the UHD 630 driving the eDP panel needs (audited
-# 2026-11-24 at omarchy-pkgs 2b949611; bin/omarchy-patch-check flags new ones).
-# BUILD_EXCLUSIVE_KERNEL keeps it to 7.2.x -omarchy kernels. KaiT2en's out-of-tree build fix: the trace headers'
+# The sources must match the kernel the modules load into: linux-omarchy 7.3.x
+# is kernel.org 7.3.6 plus patches of its own; its 12 i915 ones (0400-0409,
+# 0475, 0476; none in drm/display) are not carried: they're for Panel Replay,
+# Dell and HP panels and PSR2 (which 0004 turns off here), Adaptive Sync SDP,
+# or wake the panel at probe, where this one answers anyway (0476, 7.2's 0477
+# unchanged); nothing the UHD 630 driving the eDP panel needs (audited
+# 2026-12-08 at omarchy-pkgs 66e44666; bin/omarchy-patch-check flags new ones).
+# BUILD_EXCLUSIVE_KERNEL keeps it to 7.3.x -omarchy kernels. KaiT2en's out-of-tree build fix: the trace headers'
 # include paths made relative (and the KUnit tests left out where listed).
 #
 # Patches: https://github.com/kaiT2en/KaiT2en-Fedora  patches/runtime/i915
 
 pkgname=t2-i915-dkms
-_kver=7.2.15
+_kver=7.3.6
 _modname=t2-i915
-pkgver=7.2.15.r2.c9e24f7
-pkgrel=5
+pkgver=7.3.6.r2.c9e24f7
+pkgrel=1
 pkgdesc="i915 with KaiT2en's Apple panel PSR and gmux brightness restore for T2 MacBook Pros, DKMS"
 arch=('any')
 url="https://github.com/kaiT2en/KaiT2en-Fedora"
@@ -46,12 +53,15 @@ makedepends=('git')
 # KAIT2EN_GIT=file:///path/to/clone builds from a local KaiT2en checkout.
 _repo="${KAIT2EN_GIT:-https://github.com/kaiT2en/KaiT2en-Fedora.git}"
 _commit=c9e24f78fb455461c03f28d19b1f9ca81b55da65
+# KaiT2en's, rebased onto 7.3.6: used in place of the series entry of the same name.
+_rebased=(0003-drm-i915-backlight-restore-the-gmux-brightness-on-T2-MacBook-Pros.patch)
 _ours=(0004-drm-i915-dp-power-cycle-the-edp-panel-after-a-failed-resume-on-gmux-macs.patch)
 source=("https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-${_kver}.tar.xz"
         "kait2en::git+${_repo}#commit=${_commit}"
-        "${_ours[@]}")
+        "${_rebased[@]}" "${_ours[@]}")
 noextract=("linux-${_kver}.tar.xz")
-sha256sums=('d0f6b1d7324c937ccaeb5c4ca7084bfcf71db2edb3e2d3a31f0ad83a681809ab'
+sha256sums=('8183d475a76a0faffa92d6cd500af421f589dfd0300a0f1060bb875e11d45723'
+            'SKIP'
             'SKIP'
             'SKIP')
 
@@ -75,10 +85,12 @@ prepare() {
     "linux-${_kver}/drivers/gpu/drm/display" \
     "linux-${_kver}/drivers/platform/x86/intel_ips.h"
   cd src
-  local p out
+  local p f out
   while read -r p; do
     [[ -n $p ]] || continue
-    out=$(patch -p1 --forward --no-backup-if-mismatch < "$srcdir/kait2en/patches/runtime/i915/$p") || { echo "$out" >&2; return 1; }
+    f=$srcdir/kait2en/patches/runtime/i915/$p
+    [[ " ${_rebased[*]} " == *" $p "* ]] && f=$srcdir/$p
+    out=$(patch -p1 --forward --no-backup-if-mismatch < "$f") || { echo "$out" >&2; return 1; }
     if grep -qi fuzz <<<"$out"; then
       echo "$p applied with fuzz:" >&2; echo "$out" >&2; return 1
     fi
@@ -91,7 +103,8 @@ prepare() {
   done
 
   local i915=drivers/gpu/drm/i915
-  # Newer kernels list i915's KUnit tests in its Makefile (7.2.15 doesn't).
+  # 7.3 lists i915's KUnit tests in its Makefile: left out of the module build.
+  grep -q '^obj-\$(CONFIG_DRM_I915_KUNIT_TEST) += display/tests/$' "$i915/Makefile"
   sed -i 's|^obj-\$(CONFIG_DRM_I915_KUNIT_TEST) += display/tests/$|obj-n += display/tests/|' "$i915/Makefile"
   _trace "$i915/i915_trace.h" ../../drivers/gpu/drm/i915 .
   _trace "$i915/intel_uncore_trace.h" ../../drivers/gpu/drm/i915 .
@@ -118,7 +131,7 @@ BUILT_MODULE_NAME[1]="i915"
 BUILT_MODULE_LOCATION[1]="drivers/gpu/drm/i915/"
 DEST_MODULE_LOCATION[1]="/updates/dkms"
 AUTOINSTALL="yes"
-# t2-arch-packages: Linux 7.2 sources, for stock Omarchy 7.2.x kernels only
-BUILD_EXCLUSIVE_KERNEL="^7\.2\.[0-9]+-[0-9]+-omarchy\$"
+# t2-arch-packages: Linux 7.3 sources, for stock Omarchy 7.3.x kernels only
+BUILD_EXCLUSIVE_KERNEL="^7\.3\.[0-9]+-[0-9]+-omarchy\$"
 EOF2
 }

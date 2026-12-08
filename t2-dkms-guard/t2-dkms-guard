@@ -16,6 +16,11 @@
 # Bluetooth LE devices stop connecting, Wi-Fi loses its resume fixes), so that
 # aborts too, until the package moves to the new kernel's sources.
 #
+# A DKMS package upgraded in the same transaction (one moving to the new
+# kernel's sources, e.g. 7.2 to 7.3) is checked in its new version: pacman
+# names the transaction's targets on stdin (NeedsTargets), and their sources
+# are taken from the downloaded package in place of /usr/src.
+#
 #   T2_DKMS_GUARD_SKIP=1 pacman ...     upgrade anyway, no checks
 #   T2_DKMS_GUARD_ALLOW_SKIP=1 pacman ...
 #                                       upgrade with the limited modules left out
@@ -34,42 +39,77 @@ fi
 srcroot=${T2_DKMS_GUARD_SRC:-/usr/src}
 pkgfile=${1:-}
 
-if [[ -z $pkgfile ]]; then
-  newest="" newver=""
+# The newest package file of $1 in pacman's cache, if it's newer than the
+# installed version (or $1 isn't installed): "<file> <version>".
+newest_cached() {
+  local name=$1 newest="" newver="" dir f v installed
   for dir in $(pacman-conf CacheDir 2>/dev/null || echo /var/cache/pacman/pkg/); do
-    for f in "$dir"/linux-omarchy-headers-*.pkg.tar.*; do
+    for f in "$dir"/"$name"-*.pkg.tar.*; do
       [[ -f $f && $f != *.sig ]] || continue
-      v=${f##*/linux-omarchy-headers-}
+      v=${f##*/"$name"-}
       v=${v%.pkg.tar.*}
       v=${v%-*} # drop -<arch>
+      [[ $v =~ ^([0-9]+:)?[0-9][^-]*-[0-9.]+$ ]] || continue # another package's name-* prefix
       if [[ -z $newver ]] || (( $(vercmp "$v" "$newver") > 0 )); then
         newest=$f newver=$v
       fi
     done
   done
-  installed=$(pacman -Q linux-omarchy-headers 2>/dev/null | awk '{print $2}')
-  if [[ -z $newest ]]; then
-    say "WARNING: no linux-omarchy-headers package in the pacman cache; cannot check the KaiT2en modules"
-    exit 0
-  fi
+  [[ -n $newest ]] || return 1
+  installed=$(pacman -Q "$name" 2>/dev/null | awk '{print $2}')
   if [[ -n $installed ]] && (( $(vercmp "$newver" "$installed") <= 0 )); then
-    say "linux-omarchy-headers $newver is not newer than installed $installed; nothing to check"
+    return 1
+  fi
+  echo "$newest $newver"
+}
+
+targets=()
+if [[ -z $pkgfile ]]; then
+  # The hook: the transaction's targets come on stdin (NeedsTargets). It fires
+  # for DKMS packages too, so their new sources can be checked; only a kernel
+  # headers upgrade is checked at all.
+  mapfile -t targets
+  if (( ${#targets[@]} )) && ! printf '%s\n' "${targets[@]}" | grep -qx linux-omarchy-headers; then
     exit 0
   fi
-  pkgfile=$newest
+  if ! found=$(newest_cached linux-omarchy-headers); then
+    say "WARNING: no linux-omarchy-headers newer than the installed one in the pacman cache; cannot check the KaiT2en modules"
+    exit 0
+  fi
+  pkgfile=${found% *}
 fi
 
 [[ -f $pkgfile ]] || { say "no such package: $pkgfile"; exit 1; }
 
-mapfile -t confs < <(grep -l '^# t2-arch-packages' "$srcroot"/*/dkms.conf 2>/dev/null)
+tmp=$(mktemp -d /tmp/t2-dkms-guard.XXXXXX)
+trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$tmp/h" "$tmp/src" "$tmp/new"
+
+# The DKMS packages this transaction upgrades or installs: their new sources.
+declare -A upgraded=()
+confs=()
+for t in "${targets[@]}"; do
+  [[ $t == *-dkms ]] || continue
+  found=$(newest_cached "$t") || continue
+  mkdir -p "$tmp/new/$t"
+  bsdtar -xf "${found% *}" -C "$tmp/new/$t" --strip-components=2 'usr/src/*' 2>/dev/null || continue
+  mapfile -t new < <(grep -l '^# t2-arch-packages' "$tmp/new/$t"/*/dkms.conf 2>/dev/null)
+  (( ${#new[@]} )) || continue
+  say "$t: checking the new version, ${found#* }"
+  upgraded[$t]=1
+  confs+=("${new[@]}")
+done
+# The installed ones, but for those.
+for conf in $(grep -l '^# t2-arch-packages' "$srcroot"/*/dkms.conf 2>/dev/null); do
+  owner=$(pacman -Qqo "$conf" 2>/dev/null)
+  [[ -n $owner && -n ${upgraded[$owner]:-} ]] && continue
+  confs+=("$conf")
+done
 if (( ${#confs[@]} == 0 )); then
   say "no t2-arch-packages DKMS sources in $srcroot; nothing to check"
   exit 0
 fi
 
-tmp=$(mktemp -d /tmp/t2-dkms-guard.XXXXXX)
-trap 'rm -rf "$tmp"' EXIT
-mkdir -p "$tmp/h" "$tmp/src"
 if ! bsdtar -xf "$pkgfile" -C "$tmp/h" usr/lib/modules 2>"$tmp/extract.log"; then
   say "cannot extract $pkgfile"
   cat "$tmp/extract.log"

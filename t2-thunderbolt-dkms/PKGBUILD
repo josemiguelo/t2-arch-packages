@@ -1,4 +1,4 @@
-# The kernel's thunderbolt driver from Linux 7.2.15 with KaiT2en's Apple RTD3
+# The kernel's thunderbolt driver from Linux 7.3.6 with KaiT2en's Apple RTD3
 # patch, DKMS: on T2 Macs the idle Titan Ridge controller (or Ice Lake's
 # integrated routers) can power off, as under macOS, instead of keeping its
 # PCIe root ports' PHY on (which holds the CPU package out of the deep
@@ -19,22 +19,22 @@
 # its ~1 s wake (CLAUDE.md), and the port driver here binds the ports itself.
 #
 # The sources must match the kernel the module loads into, and linux-omarchy is
-# NOT plain kernel.org 7.2.15 here: it carries Thunderbolt patches of its own
-# (0601 updates, 0602/0606/0608 fixes, 0605 PCIe rescan after a tunnel; they
-# change tb_service_driver's probe and add fields to shared structs), so a
-# plain 7.2.15 driver doesn't even build against its headers. Those five are
-# vendored here from omarchy-pkgs (pkgbuilds/linux-omarchy at 48d5518) as
-# omarchy-*.patch and applied first; KaiT2en's 0001 is rebased onto them (one
-# include hunk's context). CONFIG_USB4=m. BUILD_EXCLUSIVE_KERNEL keeps it to
-# 7.2.x -omarchy kernels; a linux-omarchy update that changes its Thunderbolt
-# patches needs them refreshed here.
+# not plain kernel.org 7.3.6 here: it carries a Thunderbolt patch of its own,
+# 0605 (PCIe rescan after a tunnel), vendored here from omarchy-pkgs
+# (pkgbuilds/linux-omarchy at 66e44666) as omarchy-0605-*.patch and applied
+# first. On 7.2 it carried four more (0601 updates, 0602/0606/0608 fixes, which
+# changed include/linux/thunderbolt.h); 7.3 has them itself. KaiT2en's 0001 is
+# rebased onto them (one include hunk's context; the 7.2 copy applies to 7.3.6
+# as it is). CONFIG_USB4=m. BUILD_EXCLUSIVE_KERNEL keeps it to 7.3.x -omarchy
+# kernels; a linux-omarchy update that changes its Thunderbolt patches needs
+# them refreshed here.
 #
 # Patch: https://github.com/kaiT2en/KaiT2en-Fedora  patches/runtime/thunderbolt
 
 pkgname=t2-thunderbolt-dkms
-_kver=7.2.15
+_kver=7.3.6
 _modname=t2-thunderbolt
-pkgver=7.2.15.r4.4b29a99
+pkgver=7.3.6.r4.4b29a99
 pkgrel=1
 pkgdesc="thunderbolt with KaiT2en's Apple RTD3 (the idle Titan Ridge controller powered off) for T2 Macs, DKMS"
 arch=('any')
@@ -46,18 +46,14 @@ conflicts=('t2thunderbolt-dkms')
 # KAIT2EN_GIT=file:///path/to/clone builds from a local KaiT2en checkout.
 _repo="${KAIT2EN_GIT:-https://github.com/kaiT2en/KaiT2en-Fedora.git}"
 _commit=4b29a99a71258cf5d8cdd0d92e1b0aed21e3819c
-_omarchy=(omarchy-0601-thunderbolt-updates.patch
-          omarchy-0602-thunderbolt-fixes.patch
-          omarchy-0605-thunderbolt-pcie-rescan-after-tunnel.patch
-          omarchy-0606-thunderbolt-fixes-2.patch
-          omarchy-0608-thunderbolt-fixes-3.patch)
+_omarchy=(omarchy-0605-thunderbolt-pcie-rescan-after-tunnel.patch)
 _rtd3=0001-thunderbolt-add-Titan-Ridge-and-Ice-Lake-RTD3-on-Apple-T2-Macs.patch
 source=("https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-${_kver}.tar.xz"
         "kait2en::git+${_repo}#commit=${_commit}"
         "${_omarchy[@]}" "$_rtd3")
 noextract=("linux-${_kver}.tar.xz")
-sha256sums=('d0f6b1d7324c937ccaeb5c4ca7084bfcf71db2edb3e2d3a31f0ad83a681809ab'
-            'SKIP' SKIP SKIP SKIP SKIP SKIP SKIP)
+sha256sums=('8183d475a76a0faffa92d6cd500af421f589dfd0300a0f1060bb875e11d45723'
+            'SKIP' SKIP SKIP)
 
 pkgver() {
   cd kait2en
@@ -69,13 +65,8 @@ pkgver() {
 prepare() {
   rm -rf src
   mkdir src
-  # Omarchy's patches also touch thunderbolt-net and the shared header: they're
-  # extracted only so the patches apply; the module builds against the
-  # installed linux-omarchy headers, which already have them.
   bsdtar -xf "linux-${_kver}.tar.xz" -C src --strip-components=1 \
-    "linux-${_kver}/drivers/thunderbolt" \
-    "linux-${_kver}/drivers/net/thunderbolt" \
-    "linux-${_kver}/include/linux/thunderbolt.h"
+    "linux-${_kver}/drivers/thunderbolt"
   cd src
   local p out
   for p in "${_omarchy[@]}" "$_rtd3"; do
@@ -103,7 +94,7 @@ BUILT_MODULE_NAME[0]="thunderbolt"
 BUILT_MODULE_LOCATION[0]="thunderbolt/"
 DEST_MODULE_LOCATION[0]="/updates/dkms"
 AUTOINSTALL="yes"
-# t2-arch-packages: Linux 7.2 sources, for stock Omarchy 7.2.x kernels only
-BUILD_EXCLUSIVE_KERNEL="^7\.2\.[0-9]+-[0-9]+-omarchy\$"
+# t2-arch-packages: Linux 7.3 sources, for stock Omarchy 7.3.x kernels only
+BUILD_EXCLUSIVE_KERNEL="^7\.3\.[0-9]+-[0-9]+-omarchy\$"
 EOF2
 }

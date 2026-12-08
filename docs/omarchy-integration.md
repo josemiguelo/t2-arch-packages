@@ -1,14 +1,15 @@
 # KaiT2en on Omarchy: how the fork works and how to maintain it
 
 State as of 2026-11-16 (first written 2026-11-12), on `t2-macbook-omarchy` (MacBookPro16,1),
-Omarchy 4.5.0-3 stable, `linux-omarchy` 7.2.15. The owner-facing overview is the
+Omarchy 4.5.0-3 stable, `linux-omarchy` 7.2.15 (the DKMS packages moved to 7.3.6 on
+2026-12-08, for Omarchy 4.6.0). The owner-facing overview is the
 [README](../README.md).
 
 **In short:** the fork only matters while Omarchy is being installed. On the running system,
 upstream Omarchy is in charge again, and what keeps the T2 setup intact is your package repo,
 `t2-dkms-guard`, and the few T2 setup scripts in your dotfiles. Updates are safe as long as those three
-keep doing their jobs. There are two real risks: the first 7.3 kernel, and future upstream
-migrations that assume a T2 Mac runs `linux-t2`.
+keep doing their jobs. There are two real risks: each new kernel minor (7.3 came with Omarchy
+4.6.0), and future upstream migrations that assume a T2 Mac runs `linux-t2`.
 
 ## 1. The four pieces
 
@@ -91,7 +92,7 @@ packages since their pin; `kait2en-sync check` lists them.
   it, `~/.config/omarchy/hooks/pre-refresh-pacman.d/t2-arch-packages` (`t2-omarchy-plugins`'
   hook, linked by `t2-omarchy-setup`) adds `[t2-arch-packages]` back.
 
-### B. A kernel update within 7.2 (7.2.16 and so on): guarded
+### B. A kernel update within a minor (7.3.7 and so on): guarded
 
 - **`t2-dkms-guard` runs before pacman changes anything.** It's a pacman hook on
   `linux-omarchy-headers` (`/usr/share/libalpm/hooks/60-t2-dkms-guard.hook`). It extracts the new
@@ -103,12 +104,18 @@ packages since their pin; `kait2en-sync check` lists them.
 - To override: `sudo env T2_DKMS_GUARD_SKIP=1 pacman -Syu`. Not yet tested through a real kernel
   upgrade.
 
-### C. The first kernel 7.3: held back until the package moves
+### C. A new kernel minor (7.3, then 7.4): held back until the packages move
 
-- `t2-wireless-dkms` only builds for 7.2 kernels (`BUILD_EXCLUSIVE_KERNEL="^7\.2\.[0-9]+-[0-9]+-omarchy$"`).
-  Booting 7.3 without it would mean the stock `btbcm`/`hci_uart`/`hci_bcm4377`, which drop this
+- `t2-wireless-dkms`, `t2-amdgpu-dkms`, `t2-i915-dkms` and `t2-thunderbolt-dkms` only build for
+  one minor (`BUILD_EXCLUSIVE_KERNEL="^7\.3\.[0-9]+-[0-9]+-omarchy$"` since 2026-12-08).
+  Booting another without them would mean the stock `btbcm`/`hci_uart`/`hci_bcm4377`, which drop this
   Mac's Bluetooth LE advertisements (**the Keychron K15 Max and the MX Master 3 would stop
-  connecting**), and the stock `brcmfmac` (Wi-Fi without the resume fixes).
+  connecting**), the stock `brcmfmac` (Wi-Fi without the resume fixes), and the stock amdgpu,
+  i915 and thunderbolt (no dGPU power-off, no panel fixes, no Thunderbolt RTD3).
+- The packages move with the kernel, in one transaction: their new sources don't build for the
+  old minor, so installing them while the kernel is held (`IgnorePkg`) leaves the running kernel
+  without them. `t2-dkms-guard` 0.3 checks the new versions in that transaction; 0.2 checks only
+  what's installed, so it refuses it: install the guard first (`sudo pacman -Sy t2-dkms-guard`).
 - Since `t2-dkms-guard` 0.2 (2026-11-12) the guard **aborts that upgrade** ("would be left out"),
   as it does for a module that fails to build, and the daily timer's kernel test warns ahead of
   it. Move the package to 7.3 sources, or hold the kernel (`IgnorePkg = linux-omarchy
@@ -161,9 +168,10 @@ If a new one shows up, read it before the stable release that includes it reache
 - Watch for the daily `kait2en-sync.timer` notification (`bin/kait2en-sync notify`). It compiles
   the published DKMS packages against new `[omarchy]` headers as soon as they appear, ahead of you
   updating. `bin/kait2en-sync kernel` does the same by hand.
-- When 7.3 headers appear, move `t2-wireless-dkms` to 7.3 sources (kernel.org 7.3 plus KaiT2en's
-  patches) first. Until it's ready, hold the kernel back with
-  `IgnorePkg = linux-omarchy linux-omarchy-headers` in `/etc/pacman.conf`.
+- When a new minor's headers appear, move the four `_kver` packages to its sources first
+  ([maintaining.md](maintaining.md), "the move"). Until they're ready, hold the kernel back with
+  `IgnorePkg = linux-omarchy linux-omarchy-headers` in `/etc/pacman.conf`, and lift the hold
+  for the update that brings them.
 
 ### KaiT2en upstream
 

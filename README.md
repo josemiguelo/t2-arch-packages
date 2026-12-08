@@ -186,8 +186,13 @@ same time.
   to Omarchy's, and `t2-mac` pulls in any T2 package added later.
 - **Kernel updates are guarded:** if a new `linux-omarchy` would leave a T2
   driver unbuilt, the upgrade stops and you stay on the kernel that works. The
-  move to each new kernel series (7.3 next) is done here first; then the guard
+  move to each new kernel series (7.4 next) is done here first; then the guard
   lets it through.
+- **Moving from 7.2 to 7.3** (2026-12-08): a Mac with `t2-dkms-guard` 0.2
+  refuses every update that brings 7.3, even once the T2 drivers have moved,
+  because 0.2 only checks the drivers already installed. Install the new guard
+  first, then update as usual:
+  `sudo pacman -Sy t2-dkms-guard && omarchy update`.
 - **KaiT2en's changes come in as they land:** a daily check lists KaiT2en's new
   commits per package, and they're packaged and tested here before they're
   published.

@@ -18,65 +18,37 @@ there (0002): with PSR on, intel_dp_needs_link_retrain() skips the link, so
 the retrain never happens, and i915 marks the sink unreliable at the first
 wake anyway.
 
+On 7.3, whose link training recovery is a state machine (struct
+intel_dp_link_training, private to intel_dp_link_training.c, where
+intel_dp_link_check() now lives too): the retrains start at the first failure
+(autoretrain pending), continue only after failed trainings, and the count
+resets on a passed one; at the last failure the usual fallback takes over, so
+a panel that never answers doesn't loop.
+
 Not from KaiT2en: t2-arch-packages.
 ---
-diff --git i/drivers/gpu/drm/i915/display/intel_display_types.h w/drivers/gpu/drm/i915/display/intel_display_types.h
-index 18e6b01..280e367 100644
---- i/drivers/gpu/drm/i915/display/intel_display_types.h
-+++ w/drivers/gpu/drm/i915/display/intel_display_types.h
-@@ -1860,6 +1860,8 @@ struct intel_dp {
- 		int seq_train_failures;
- 		int force_train_failure;
- 		bool force_retrain;
-+		/* Forced retrains left after a failed training (gmux quirk) */
-+		int stuck_sink_retrains;
- 	} link;
- 	bool reset_link_params;
- 	int mso_link_count;
-diff --git i/drivers/gpu/drm/i915/display/intel_dp.c w/drivers/gpu/drm/i915/display/intel_dp.c
-index ba0b19d..edc6fde 100644
---- i/drivers/gpu/drm/i915/display/intel_dp.c
-+++ w/drivers/gpu/drm/i915/display/intel_dp.c
-@@ -6075,11 +6075,26 @@ static int intel_dp_retrain_link(struct intel_encoder *encoder,
- 
- void intel_dp_link_check(struct intel_encoder *encoder)
- {
-+	struct intel_dp *intel_dp = enc_to_intel_dp(encoder);
- 	struct drm_modeset_acquire_ctx ctx;
- 	int ret;
- 
-+	/*
-+	 * A forced retrain for a panel stuck after resume (gmux quirk). Set
-+	 * here: intel_dp_retrain_link() clears force_retrain after its commit,
-+	 * which is where a failed training would have set it again.
-+	 */
-+	if (intel_dp->link.stuck_sink_retrains > 0) {
-+		intel_dp->link.stuck_sink_retrains--;
-+		intel_dp->link.force_retrain = true;
-+	}
-+
- 	intel_modeset_lock_ctx_retry(&ctx, NULL, 0, ret)
- 		ret = intel_dp_retrain_link(encoder, &ctx);
-+
-+	/* A passed training cleared seq_train_failures: stop retraining. */
-+	if (!intel_dp->link.seq_train_failures)
-+		intel_dp->link.stuck_sink_retrains = 0;
- }
- 
- void intel_dp_check_link_state(struct intel_dp *intel_dp)
-diff --git i/drivers/gpu/drm/i915/display/intel_dp_link_training.c w/drivers/gpu/drm/i915/display/intel_dp_link_training.c
-index e566f2b..44a2dfd 100644
---- i/drivers/gpu/drm/i915/display/intel_dp_link_training.c
-+++ w/drivers/gpu/drm/i915/display/intel_dp_link_training.c
-@@ -38,6 +38,7 @@
- #include "intel_hotplug.h"
+diff --git a/drivers/gpu/drm/i915/display/intel_dp_link_training.c b/drivers/gpu/drm/i915/display/intel_dp_link_training.c
+index 9a692f4..efed63d 100644
+--- a/drivers/gpu/drm/i915/display/intel_dp_link_training.c
++++ b/drivers/gpu/drm/i915/display/intel_dp_link_training.c
+@@ -44,6 +44,7 @@
+ #include "intel_modeset_lock.h"
  #include "intel_panel.h"
  #include "intel_psr.h"
 +#include "intel_quirks.h"
  
- #define LT_MSG_PREFIX			"[CONNECTOR:%d:%s][ENCODER:%d:%s][%s] "
- #define LT_MSG_ARGS(_intel_dp, _dp_phy)	(_intel_dp)->attached_connector->base.base.id, \
-@@ -1285,7 +1286,21 @@ void intel_dp_stop_link_train(struct intel_dp *intel_dp,
+ /**
+  * DOC: DisplayPort link training
+@@ -448,6 +449,8 @@ struct intel_dp_link_training {
+ 
+ 	int force_train_failure;
+ 	bool force_retrain;
++	/* Forced retrains left after a failed training (gmux quirk) */
++	int stuck_sink_retrains;
+ };
+ 
+ static struct intel_dp_link_training *connector_to_link_training(struct intel_connector *connector)
+@@ -1797,7 +1800,23 @@ void intel_dp_stop_link_train(struct intel_dp *intel_dp,
  
  	intel_hpd_unblock(encoder);
  
@@ -87,41 +59,71 @@ index e566f2b..44a2dfd 100644
 +	 * fails, then hundreds of AUX timeouts) until it's powered down and up
 +	 * again; even reading the link status fails, so the usual link check
 +	 * gives up. Force a retrain instead, which is a modeset that power
-+	 * cycles the panel: 500 ms after the failure, up to 3 times
++	 * cycles the panel: 500 ms after the first failure, up to 3 times
 +	 * (intel_dp_link_check() repeats it while trainings keep failing).
 +	 */
-+	if (intel_dp->link.seq_train_failures &&
-+	    intel_has_quirk(display, QUIRK_GMUX_EDP_STUCK_AFTER_RESUME)) {
-+		if (!intel_dp->link.stuck_sink_retrains)
-+			intel_dp->link.stuck_sink_retrains = 3;
++	if (intel_has_quirk(display, QUIRK_GMUX_EDP_STUCK_AFTER_RESUME) &&
++	    link_training->recovery_state != INTEL_DP_LINK_RECOVERY_IDLE &&
++	    (link_training->stuck_sink_retrains > 0 ||
++	     link_recovery_autoretrain_pending(link_training))) {
++		if (!link_training->stuck_sink_retrains)
++			link_training->stuck_sink_retrains = 3;
 +		intel_encoder_link_check_queue_work(encoder, 500);
 +	} else if (!display->hotplug.ignore_long_hpd &&
- 	    intel_dp->link.seq_train_failures < MAX_SEQ_TRAIN_FAILURES) {
- 		int delay_ms = intel_dp->link.seq_train_failures ? 0 : 2000;
+ 	    link_recovery_autoretrain_allowed(link_training)) {
+ 		int delay_ms = link_recovery_autoretrain_pending(link_training) ? 0 : 2000;
  
-@@ -1813,6 +1828,17 @@ void intel_dp_start_link_train(struct intel_atomic_state *state,
+@@ -2314,11 +2333,23 @@ void intel_dp_start_link_train(struct intel_atomic_state *state,
+ 		lt_dbg(intel_dp, DP_PHY_DPRX, "Forcing link training failure\n");
+ 	} else if (passed) {
+ 		link_recovery_reset(link_training);
++		link_training->stuck_sink_retrains = 0;
+ 		return;
+ 	}
  
- 	intel_dp->link.seq_train_failures++;
+ 	autoretrain_allowed = link_recovery_mark_train_failure(link_training);
  
 +	/*
 +	 * A panel stuck after resume (the gmux quirk) gets forced retrains from
-+	 * intel_dp_stop_link_train(); its failures don't lower the link rate.
++	 * intel_dp_stop_link_train(); their failures don't lower the link rate.
 +	 */
 +	if (intel_has_quirk(display, QUIRK_GMUX_EDP_STUCK_AFTER_RESUME) &&
-+	    intel_dp->link.stuck_sink_retrains > 0) {
++	    link_training->stuck_sink_retrains > 0) {
 +		lt_dbg(intel_dp, DP_PHY_DPRX, "gmux quirk: retraining, %d forced retrains left\n",
-+		       intel_dp->link.stuck_sink_retrains);
++		       link_training->stuck_sink_retrains);
 +		return;
 +	}
 +
  	/*
  	 * Ignore the link failure in CI
  	 *
-diff --git i/drivers/gpu/drm/i915/display/intel_psr.c w/drivers/gpu/drm/i915/display/intel_psr.c
-index 5ce240c..91f36f2 100644
---- i/drivers/gpu/drm/i915/display/intel_psr.c
-+++ w/drivers/gpu/drm/i915/display/intel_psr.c
-@@ -252,6 +252,15 @@ static bool intel_psr_is_apple_tcon(struct intel_dp *intel_dp)
+@@ -2618,9 +2649,21 @@ out:
+ 
+ void intel_dp_link_check(struct intel_encoder *encoder)
+ {
++	struct intel_dp *intel_dp = enc_to_intel_dp(encoder);
++	struct intel_dp_link_training *link_training = intel_dp->link.training;
+ 	struct drm_modeset_acquire_ctx ctx;
+ 	int ret;
+ 
++	/*
++	 * A forced retrain for a panel stuck after resume (gmux quirk). Set
++	 * here: intel_dp_retrain_link() clears force_retrain after its commit,
++	 * which is where a failed training would have set it again.
++	 */
++	if (link_training->stuck_sink_retrains > 0) {
++		link_training->stuck_sink_retrains--;
++		intel_dp_link_training_set_force_retrain(link_training, true);
++	}
++
+ 	intel_modeset_lock_ctx_retry(&ctx, NULL, 0, ret)
+ 		ret = intel_dp_retrain_link(encoder, &ctx);
+ }
+diff --git a/drivers/gpu/drm/i915/display/intel_psr.c b/drivers/gpu/drm/i915/display/intel_psr.c
+index 50033c5..f475fd1 100644
+--- a/drivers/gpu/drm/i915/display/intel_psr.c
++++ b/drivers/gpu/drm/i915/display/intel_psr.c
+@@ -236,6 +236,15 @@ static bool intel_psr_is_apple_tcon(struct intel_dp *intel_dp)
  {
  	static const u8 apple_oui[] = { 0x00, 0x10, 0xfa };
  
@@ -137,11 +139,11 @@ index 5ce240c..91f36f2 100644
  	return t2_apple_psr &&
  	       memcmp(intel_dp->desc.ident.oui, apple_oui, sizeof(apple_oui)) == 0;
  }
-diff --git i/drivers/gpu/drm/i915/display/intel_quirks.c w/drivers/gpu/drm/i915/display/intel_quirks.c
-index e5874a8..aae44c9 100644
---- i/drivers/gpu/drm/i915/display/intel_quirks.c
-+++ w/drivers/gpu/drm/i915/display/intel_quirks.c
-@@ -105,6 +105,9 @@ static void quirk_gmux_resets_brightness(struct intel_display *display)
+diff --git a/drivers/gpu/drm/i915/display/intel_quirks.c b/drivers/gpu/drm/i915/display/intel_quirks.c
+index 45359dc..8331237 100644
+--- a/drivers/gpu/drm/i915/display/intel_quirks.c
++++ b/drivers/gpu/drm/i915/display/intel_quirks.c
+@@ -113,6 +113,9 @@ static void quirk_gmux_resets_brightness(struct intel_display *display)
  {
  	intel_set_quirk(display, QUIRK_GMUX_RESETS_BRIGHTNESS);
  	drm_info(display->drm, "Applying gmux brightness restore quirk\n");
@@ -151,13 +153,13 @@ index e5874a8..aae44c9 100644
  }
  
  struct intel_quirk {
-diff --git i/drivers/gpu/drm/i915/display/intel_quirks.h w/drivers/gpu/drm/i915/display/intel_quirks.h
-index 20af60c..be6b048 100644
---- i/drivers/gpu/drm/i915/display/intel_quirks.h
-+++ w/drivers/gpu/drm/i915/display/intel_quirks.h
-@@ -24,6 +24,7 @@ enum intel_quirk_id {
- 	QUIRK_DISABLE_EDP_PANEL_REPLAY,
+diff --git a/drivers/gpu/drm/i915/display/intel_quirks.h b/drivers/gpu/drm/i915/display/intel_quirks.h
+index 7498583..05939c6 100644
+--- a/drivers/gpu/drm/i915/display/intel_quirks.h
++++ b/drivers/gpu/drm/i915/display/intel_quirks.h
+@@ -25,6 +25,7 @@ enum intel_quirk_id {
  	QUIRK_DISABLE_PSR2,
+ 	QUIRK_ENABLE_DPCD_BACKLIGHT,
  	QUIRK_GMUX_RESETS_BRIGHTNESS,
 +	QUIRK_GMUX_EDP_STUCK_AFTER_RESUME,
  };

@@ -137,6 +137,18 @@ Packages (docs/packages.md has the test results): `apple-t2-bridge-dkms` (was `t
   from 2026-11-16 predates those packages. After changing how a DKMS package builds, run
   `kait2en-sync kernel` to check the guard still builds it.
 
+- **A guard only checks what was installed when the transaction started** (2026-12-08, the 7.3
+  move): pacman runs the hooks that exist then, and 0.2 checked `/usr/src` only, so it refused
+  the 7.3 kernel even with the 7.3 packages in the same transaction. 0.3 takes a DKMS package's
+  sources from the cache when the transaction upgrades it (`NeedsTargets` on `*-dkms` too), but
+  only once installed: the guard goes in first, then the kernel and the packages together. Never
+  publish a minor's DKMS packages to a Mac holding its kernel back: they don't build for the old
+  one, so its modules would go.
+- **7.3 rewrote i915's link training recovery** (a state machine in
+  `intel_dp_link_training.c`, where `intel_dp_link_check()` moved too; `seq_train_failures` is
+  gone): our 0004 (the wake retrain) is ported to it by hand, and the fuzz-applied 7.2 hunk
+  lands in the wrong function. A hunk that applies with fuzz is never taken as is.
+
 - **Bonded Bluetooth LE devices only reconnect while no LE discovery runs** (2026-11-19): the
   kernel's reconnect scan (passive, accept list, 30 ms of every 60) gives way to discovery, and
   t2-drop kept discovery running (30 ms of every 300, restarted every ~10 s) to spot AirDrop
@@ -165,16 +177,15 @@ Packages (docs/packages.md has the test results): `apple-t2-bridge-dkms` (was `t
   keeps the keyboard (and the owner's `hid_apple` swaps).
 - Stock `btbcm` drops these Macs' LE advertisements ("unknown advertising packet type"):
   `t2-wireless-dkms` (was `t2-bluetooth-dkms`) rebuilds btbcm/hci_uart/hci_bcm4377 and brcmfmac
-  from kernel.org 7.2.15 with KaiT2en's patches 0001-0024; `BUILD_EXCLUSIVE_KERNEL="^7\.2\.…"`,
-  so on 7.3 its sources move by hand: until then `t2-dkms-guard` (0.2) holds a 7.3 kernel back
-  ("would be left out"; `T2_DKMS_GUARD_ALLOW_SKIP=1` lets it through without the module).
-  linux-omarchy is kernel.org 7.2.15 (no stable-review patch) **plus patches of its own in some
-  of the drivers we rebuild** (found 2026-11-16, omarchy-pkgs `pkgbuilds/linux-omarchy`): its
-  Bluetooth ones touch only btusb/btintel*, but 0680/0681 touch brcmfmac, ~15 touch amdgpu,
-  ~11 i915, and 0601-0608 Thunderbolt (those change `include/linux/thunderbolt.h`, so a plain
-  7.2.15 thunderbolt doesn't build). `t2-thunderbolt-dkms` applies Omarchy's first;
-  `t2-wireless-dkms`, `t2-amdgpu-dkms` and `t2-i915-dkms` still build plain 7.2.15 and so drop
-  Omarchy's fixes in those drivers (they build and work; to fix). DKMS 3.4 skips a module whose srcversion matches
+  from kernel.org sources with KaiT2en's patches 0001-0027 (7.3.6 since 2026-12-08, as are
+  t2-amdgpu, t2-i915 and t2-thunderbolt); `BUILD_EXCLUSIVE_KERNEL` keeps each to its minor, so
+  at the next one the sources move by hand (`docs/maintaining.md`): until then `t2-dkms-guard`
+  holds that kernel back ("would be left out"; `T2_DKMS_GUARD_ALLOW_SKIP=1` lets it through without them).
+  linux-omarchy is kernel.org (no stable-review patch) **plus patches of its own in some
+  of the drivers we rebuild** (found 2026-11-16, omarchy-pkgs `pkgbuilds/linux-omarchy`): on
+  7.3.6, its Bluetooth ones touch only btusb/btintel*, 0680 brcmfmac (KaiT2en's 0015), 17 amdgpu
+  (0460/0461 carried), 12 i915 (none carried), 0605 Thunderbolt (carried); on 7.2, 0601-0608
+  changed `include/linux/thunderbolt.h`, so a plain 7.2.15 thunderbolt didn't build. DKMS 3.4 skips a module whose srcversion matches
   the in-tree one ("already installed (unversioned module)"): the patches leave `brcmutil` and
   `brcmfmac-wcc/-cyw/-bca` the same code (checked by disassembly), so the stock ones stay, and
   `dkms status` reports "Differences between built and installed modules". Harmless.

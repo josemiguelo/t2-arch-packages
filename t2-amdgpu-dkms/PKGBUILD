@@ -1,16 +1,19 @@
-# The kernel's amdgpu from Linux 7.2.15 with KaiT2en's Apple GMUX runtime-PM
+# The kernel's amdgpu from Linux 7.3.6 with KaiT2en's Apple GMUX runtime-PM
 # series, DKMS: on a dual-GPU T2 Mac the Radeon dGPU can then power down to
 # D3cold through the gmux (t2gmux) while the Intel iGPU drives the panel, and
 # come back for an app that asks for it (DRI_PRIME=1). Replaces the in-tree
 # amdgpu from updates/. Nothing changes while the dGPU drives the panel (the
 # boot default): that's the first stage, proving the driver.
 #
-# The series, vendored here because no single KaiT2en commit has one that fits
-# 7.2.15: KaiT2en rebased it onto 7.3 on 2026-11-10 (3fc53bf), and the older
-# version (a9a42a7, = the 27fd5c9 pin) was written against other sources.
+# The series, vendored from KaiT2en 18ad2b0 (2026-11-14; rebased onto 7.3 in
+# 3fc53bf and b055109), on 7.3.6 since 2026-12-08. On 7.2.15 it came from
+# 3fc53bf (0002) and a9a42a7 (0004-0012); the 7.3 versions make the same
+# changes, but for 7.3's API (0006: smu_set_ac_dc() takes the AC state; 0007:
+# a variable 7.3 renamed). 0002 is regenerated against 7.3.6 (one context line
+# of amdgpu_pmops_runtime_resume(), else fuzz); the rest are KaiT2en's as they
+# are.
 #   0002  GMUX runtime-PM mode: vga_switcheroo's PM domain for the gmux, the
-#         dGPU's eDP left alone while the gmux has the panel (from 3fc53bf: the
-#         7.3 version applies to 7.2.15 cleanly, the old one doesn't)
+#         dGPU's eDP left alone while the gmux has the panel
 #   0004  register access refused while the gmux keeps the GPU off
 #   0005  DP AUX refused while the gmux keeps the GPU off
 #   0006  no AC/DC notification while the GPU is runtime-suspended
@@ -19,37 +22,35 @@
 #         subsystems 106b:020f/0210)
 #   0009  Apple Navi boards may lower the power limit to 40 %
 #   0011  the UMC CDR workaround off on Apple systems
-#   0012  no MPC pipe split on the MacBookPro16,1 (ours: its #include hunk's
-#         context fixed for 7.2.15's extra <linux/minmax.h> line)
-#   0004-0012 from a9a42a7. Left out: 0001 (in the kernel since 7.2.10),
-#   0003/0013/0014 (5K iMac panels), 0015 (Polaris on 7.3).
-# Applied with no fuzz; builds without warnings in about 4 minutes (988 objects).
+#   0012  no MPC pipe split on the MacBookPro16,1
+#   Left out: 0001 (in the kernel since 7.2.10), 0003/0013/0014 (5K iMac
+#   panels), 0015 (temporary, GFX6-8 modifiers for Polaris until Mesa 26.3).
+# Applied with no fuzz; builds without warnings in about 3.5 minutes.
 #
-# The sources must match the kernel the module loads into: linux-omarchy 7.2.x
-# is kernel.org 7.2.15 plus patches of its own, 23 of them in amdgpu (none
-# needed to build or for the eDP panel). Three are carried, applied first
-# (omarchy-*.patch, from omarchy-pkgs pkgbuilds/linux-omarchy at 2b949611,
+# The sources must match the kernel the module loads into: linux-omarchy 7.3.x
+# is kernel.org 7.3.6 plus patches of its own, 17 of them in amdgpu (none
+# needed to build or for the eDP panel). Two are carried, applied first
+# (omarchy-*.patch, from omarchy-pkgs pkgbuilds/linux-omarchy at 66e44666,
 # only their drivers/gpu/drm/amd part: the DRM core part is in the kernel):
 #   0460  DisplayID DSC bpp, 0461  DSC passthrough mode match (DSC monitors)
-#   0476  YCbCr 4:2:0-only modes (e.g. 4K60 TVs over USB-C adapters)
-# Not carried: 0450-0456, 0479, 0482-0485 (native HDMI 2.1/FRL ports), 0462 (DSC
-# rate control, for a VR headset), 0472 (user queues), 0474 (OLED eDP backlight),
-# 0480 (nothing gained on DCN 2.0), 0481 (DCN31), 0486-0488 (VRR gate the
-# FreeSync module applies anyway), 0712 (AMD APUs). 0478 (FreeSync's VCP code
-# check, carried until pkgrel 2) is gone from linux-omarchy: Navi 14 (no DMUB)
-# never reads that code, so it could only turn VRR off behind an HDMI converter.
-# bin/omarchy-patch-check flags new ones. BUILD_EXCLUSIVE_KERNEL keeps it to 7.2.x -omarchy kernels
-# (t2-dkms-guard holds a 7.3 kernel back until this moves).
+# Not carried: 0450, 0451, 0453, 0455, 0479, 0482-0485 (native HDMI 2.1/FRL
+# ports), 0462 (DSC rate control, for a VR headset), 0480 (nothing gained on
+# DCN 2.0), 0486-0488 (VRR gate the FreeSync module applies anyway), 0712 (AMD
+# APUs). 0476 (YCbCr 4:2:0-only modes, carried on 7.2) is gone: 7.3 picks 4:2:0
+# for a 4:2:0-only mode on any connector itself. 0478 went before that (Navi 14
+# never reads FreeSync's VCP code).
+# bin/omarchy-patch-check flags new ones. BUILD_EXCLUSIVE_KERNEL keeps it to 7.3.x -omarchy kernels
+# (t2-dkms-guard holds another minor back until this moves).
 # Only amdgpu.ko is rebuilt: every patch lands in amdgpu/, display/ or pm/,
 # all linked into it. The build tree takes ~3 GB while DKMS builds.
 #
 # Patches: https://github.com/kaiT2en/KaiT2en-Fedora  patches/runtime/gpu-runtime-pm
 
 pkgname=t2-amdgpu-dkms
-_kver=7.2.15
+_kver=7.3.6
 _modname=t2-amdgpu
-pkgver=7.2.15.r1
-pkgrel=3
+pkgver=7.3.6.r1
+pkgrel=1
 pkgdesc="amdgpu with KaiT2en's Apple GMUX runtime PM (the dGPU off in hybrid mode) for dual-GPU T2 Macs, DKMS"
 arch=('any')
 url="https://github.com/kaiT2en/KaiT2en-Fedora"
@@ -65,13 +66,12 @@ _patches=(0002-drm-amdgpu-Add-Apple-GMUX-runtime-PM-support.patch
           0011-drm-amd-pm-remove-UMC-CDR-workaround-for-Apple-systems.patch
           0012-drm-amd-display-avoid-MPC-pipe-split-on-the-MacBookPro16-1.patch)
 _omarchy=(omarchy-0460-vesa-displayid-dsc-bpp.patch
-          omarchy-0461-vesa-dsc-passthru-mode-match-fix.patch
-          omarchy-0476-amd-display-ycbcr420-only-modes.patch)
+          omarchy-0461-vesa-dsc-passthru-mode-match-fix.patch)
 source=("https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-${_kver}.tar.xz"
         "${_omarchy[@]}" "${_patches[@]}")
 noextract=("linux-${_kver}.tar.xz")
-sha256sums=('d0f6b1d7324c937ccaeb5c4ca7084bfcf71db2edb3e2d3a31f0ad83a681809ab'
-            SKIP SKIP SKIP
+sha256sums=('8183d475a76a0faffa92d6cd500af421f589dfd0300a0f1060bb875e11d45723'
+            SKIP SKIP
             SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP SKIP)
 
 prepare() {
@@ -108,7 +108,7 @@ BUILT_MODULE_NAME[0]="amdgpu"
 BUILT_MODULE_LOCATION[0]="amdgpu/"
 DEST_MODULE_LOCATION[0]="/updates/dkms"
 AUTOINSTALL="yes"
-# t2-arch-packages: Linux 7.2 sources, for stock Omarchy 7.2.x kernels only
-BUILD_EXCLUSIVE_KERNEL="^7\.2\.[0-9]+-[0-9]+-omarchy\$"
+# t2-arch-packages: Linux 7.3 sources, for stock Omarchy 7.3.x kernels only
+BUILD_EXCLUSIVE_KERNEL="^7\.3\.[0-9]+-[0-9]+-omarchy\$"
 EOF2
 }

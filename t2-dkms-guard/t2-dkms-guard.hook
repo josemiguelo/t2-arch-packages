@@ -2,9 +2,13 @@
 Operation = Upgrade
 Type = Package
 Target = linux-omarchy-headers
+# The DKMS packages too, so their new versions in the same transaction are
+# what's checked (the script checks only when the headers are upgraded).
+Target = *-dkms
 
 [Action]
 Description = Checking that the KaiT2en DKMS modules build for the new linux-omarchy...
 When = PreTransaction
 Exec = /usr/share/libalpm/scripts/t2-dkms-guard
+NeedsTargets
 AbortOnFail
