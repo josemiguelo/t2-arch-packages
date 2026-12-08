@@ -169,7 +169,7 @@ If a new one shows up, read it before the stable release that includes it reache
 
 KaiT2en's changes come in as they land: a package may move to KaiT2en's newest real commit on
 its paths. Read the commit (and its issues) before porting, and test on the Mac before
-publishing. The candidates are in CLAUDE.md's Roadmap.
+publishing. The candidates are in the roadmap, [omarchy-t2-hq](https://github.com/josemiguelo/omarchy-t2-hq)'s `docs/roadmap.md`.
 
 - `bin/kait2en-sync check`: what changed since each package's pinned commit, each commit marked
   `eligible` or `sweep`. `apply` re-pins each package to its own newest eligible commit (never
