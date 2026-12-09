@@ -11,19 +11,31 @@
 # Both drivers bind ACPI APP000B, so apple_gmux is skipped where t2gmux exists
 # for the running kernel (a kernel without it keeps apple_gmux and its
 # backlight). "GMUX must provide the power callbacks before AMDGPU probes":
-# a softdep loads t2gmux first, in the initramfs too (mkinitcpio follows it).
+# a softdep loads t2gmux first.
+#
+# The skip is a modprobe rule that finds t2gmux with modinfo, so it only works
+# where t2gmux.ko is: in the initramfs, that took t2gmux there itself, since
+# mkinitcpio's kms hook leaves t2-amdgpu-dkms's amdgpu (in updates/dkms) out
+# and its softdep with it. Without that, anything that loads apple_gmux from
+# the initramfs gave it the gmux before t2gmux could bind: no dGPU power-off,
+# and Omarchy 4.6's MacBookPro16,1 GPU order (MODULES+=(apple_gmux i915) and
+# apple_gmux.force_igd=1) did exactly that (2026-12-08). Since pkgrel 4 the
+# package puts t2gmux in every initramfs whose kernel has it
+# (/etc/mkinitcpio.conf.d/apple-t2-gmux.conf; mkinitcpio rebuilds the images
+# whenever this package changes, for its dkms.conf and modprobe.d).
 
 pkgname=t2gmux-dkms
 _modname=t2gmux
 _modver=0.9
 pkgver=0.9.r35.c9e24f7
-pkgrel=3
+pkgrel=4
 pkgdesc="Apple T2 gmux driver (dGPU power sequencing, backlight) from KaiT2en, DKMS"
 arch=('any')
 url="https://github.com/kaiT2en/KaiT2en-Fedora"
 license=('GPL-2.0-only')
 depends=('dkms')
 makedepends=('git')
+backup=('etc/mkinitcpio.conf.d/apple-t2-gmux.conf')
 # KAIT2EN_GIT=file:///path/to/clone builds from a local KaiT2en checkout.
 _repo="${KAIT2EN_GIT:-https://github.com/kaiT2en/KaiT2en-Fedora.git}"
 _commit=c9e24f78fb455461c03f28d19b1f9ca81b55da65
@@ -50,5 +62,20 @@ package() {
 install apple_gmux modinfo -k "$(uname -r)" -F filename t2gmux >/dev/null 2>&1 || /usr/bin/modprobe --ignore-install apple_gmux $CMDLINE_OPTS
 # The gmux provides amdgpu's power callbacks: it has to be there before amdgpu probes.
 softdep amdgpu pre: t2gmux
+EOF2
+
+  # Sorts before Omarchy's mbp16-1-gpu-order.conf, so t2gmux loads first. Not
+  # "t2gmux?": a systemd initramfs copies MODULES into modules-load.d as
+  # written (Omarchy's thunderbolt_module.conf says the same).
+  install -dm755 "$pkgdir/etc/mkinitcpio.conf.d"
+  cat > "$pkgdir/etc/mkinitcpio.conf.d/apple-t2-gmux.conf" <<'EOF2'
+# t2gmux-dkms: t2gmux in every initramfs whose kernel has it, so its modprobe
+# rule (/usr/lib/modprobe.d/t2gmux.conf), which finds t2gmux with modinfo,
+# keeps the kernel's apple_gmux off there too; anything that loads apple_gmux
+# early (Omarchy 4.6's MacBookPro16,1 GPU order puts it in MODULES) would
+# otherwise give it the gmux before t2gmux binds.
+if [[ $(modinfo -k "${KERNELVERSION:-$(uname -r)}" -F filename t2gmux 2>/dev/null) == /* ]]; then
+  MODULES+=(t2gmux)
+fi
 EOF2
 }

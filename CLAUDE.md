@@ -149,6 +149,15 @@ Packages (docs/packages.md has the test results): `apple-t2-bridge-dkms` (was `t
   gone): our 0004 (the wake retrain) is ported to it by hand, and the fuzz-applied 7.2 hunk
   lands in the wrong function. A hunk that applies with fuzz is never taken as is.
 
+- **mkinitcpio's `kms` hook leaves the DKMS `amdgpu` and `i915` out of the initramfs** (2026-12-08):
+  it adds only modules under `/drivers/gpu/drm/`, and DKMS installs them in `updates/dkms`, so
+  `amdgpu`'s softdep never brought `t2gmux` there either. `i915` is there only when a drop-in
+  names it in `MODULES` (Omarchy 4.6's MacBookPro16,1 GPU order). A modprobe rule that tests
+  for a module with `modinfo` sees only what's in the image it runs in: `t2gmux-dkms` puts
+  `t2gmux` there itself since pkgrel 4. Test an image as a user with `MKINITCPIO_CONF=<copy of
+  mkinitcpio.conf>` (its `.d` beside it is read; `-c` reads no drop-ins), `-g <file>`, then
+  `lsinitcpio -x` and the image's `config` (its `MODULES`, in load order).
+
 - **Bonded Bluetooth LE devices only reconnect while no LE discovery runs** (2026-11-19): the
   kernel's reconnect scan (passive, accept list, 30 ms of every 60) gives way to discovery, and
   t2-drop kept discovery running (30 ms of every 300, restarted every ~10 s) to spot AirDrop
