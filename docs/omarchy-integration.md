@@ -1,8 +1,7 @@
 # KaiT2en on Omarchy: how the fork works and how to maintain it
 
-State as of 2026-11-16 (first written 2026-11-12), on `t2-macbook-omarchy` (MacBookPro16,1),
-Omarchy 4.5.0-3 stable, `linux-omarchy` 7.2.15 (the DKMS packages moved to 7.3.6 on
-2026-12-08, for Omarchy 4.6.0). The owner-facing overview is the
+State as of 2026-12-08 (first written 2026-11-12), on `t2-macbook-omarchy` (MacBookPro16,1),
+Omarchy 4.6.0 stable, `linux-omarchy` 7.3.6-15. The owner-facing overview is the
 [README](../README.md).
 
 **In short:** the fork only matters while Omarchy is being installed. On the running system,
@@ -76,9 +75,9 @@ specialized kernel"* and decides that by checking for `linux-t2`.
 
 ## 4. What happens at an update
 
-On 2026-11-12 nothing was waiting on the system: `checkupdates` was empty and the repos offered
-the installed kernel (`linux-omarchy 7.2.15-1`). Upstream, KaiT2en had new commits for several
-packages since their pin; `kait2en-sync check` lists them.
+The last big one, 4.5 to 4.6.0 on 2026-12-08, brought all four kinds below: ordinary package
+updates, a new kernel minor (7.2.15 to 7.3.6, held back until the four DKMS packages moved), and
+a migration that would have hurt a T2 Mac (the MacBookPro16,1 GPU order, in D).
 
 ### A. An ordinary `omarchy update`, no kernel change: safe
 
@@ -131,6 +130,13 @@ Upstream has already shipped changes like this:
   back within a second and rebuilds the boot image, by itself (a path unit on the file, and a
   boot service).
 - **One rewrote the module list.** `1785273276` changed `apple-t2.conf`.
+- **One loaded the kernel's `apple_gmux` early.** 4.6's `1795986613`, on the MacBookPro16,1
+  only, puts `apple_gmux` and `i915` in the initramfs with `apple_gmux.force_igd=1`, against a
+  hang when amdgpu drives the panel. On T2 Macs `t2gmux` replaces `apple_gmux`, and its modprobe
+  rule keeps `apple_gmux` off only where `t2gmux` is in the same image: it wasn't, so
+  `apple_gmux` would have taken the gmux (no dGPU power-off, the panel on Intel whatever
+  `t2-boot-gpu` picked). Since `t2gmux-dkms` 0.9.r35-4 (2026-12-08) the package puts `t2gmux`
+  in the initramfs itself; tested on the Mac with the migration's three files in.
 - **A new one could install `linux-t2`.** It conflicts with the DKMS bridge stack (both drive the same
   device), and Omarchy's boot order puts `linux-t2` first
   (`BOOT_ORDER="linux-t2, linux-omarchy, …"` in `/etc/limine-entry-tool.d/omarchy-defaults.conf`),
@@ -158,10 +164,11 @@ Look for upcoming upstream migrations that touch T2 Macs:
 
 ```bash
 git -C ~/Repos/gh/josemiguelo/omarchy fetch upstream
-git -C ~/Repos/gh/josemiguelo/omarchy log --oneline -G '106b:180|linux-t2|t2-mac' upstream/quattro -- migrations
+git -C ~/Repos/gh/josemiguelo/omarchy log --oneline -G '106b:180|linux-t2|t2-mac|MacBookPro|hardware/apple' upstream/quattro -- migrations
 ```
 
-If a new one shows up, read it before the stable release that includes it reaches you.
+If a new one shows up, read it before the stable release that includes it reaches you. Match the
+models too: 4.6's GPU-order migration names only `MacBookPro16,1`, so `106b:180` alone misses it.
 
 ### Kernels
 
@@ -213,6 +220,10 @@ database:
 - At each Omarchy release, rebase `t2-kait2en-stable` onto the commit the new stable package is
   built from. All of upstream's changes since the last release arrive then, at once: watching
   `upstream/quattro`'s migrations (above) gives the warning in advance.
+- **4.6's installer boots new installs with systemd-boot, not Limine**, and `t2-kernel-args`
+  only writes Limine's drop-in: a T2 Mac installed from a 4.6-based ISO would boot without the
+  T2 kernel arguments. Not solved yet; the omarchy-iso fork is still on 4.5's installer. Installed
+  Macs that update to 4.6 stay on Limine.
 - Build with `--stable` (the command is in the dotfiles' `docs/t2-macbook.md`). Before booting
   the stick, check it lists `omarchy-settings`, not `omarchy-settings-dev`.
 
