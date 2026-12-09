@@ -24,7 +24,7 @@
 pkgname=t2-dsp
 _ver=0
 pkgver=0.r15.6ddacd9
-pkgrel=1
+pkgrel=2
 pkgdesc="Speaker and microphone DSP for Apple T2 Macs: PipeWire filter-chain graphs (KaiT2en)"
 arch=('any')
 url="https://github.com/kaiT2en/KaiT2en-Fedora"
@@ -51,6 +51,30 @@ build() {
   python3 tools/build.py --datadir /usr/share
   grep -q 'DRIVERS=="snd_apple_t2"' build/89-t2-dsp.rules ||
     { echo "this DSP's udev rule doesn't match snd_apple_t2, the audio driver apple-t2-bridge-dkms ships: port by hand" >&2; return 1; }
+
+  # The speaker graph's output stream is node.dont-fallback, aimed at the card's
+  # speaker node. PipeWire builds the graph before WirePlumber has made that node,
+  # and WirePlumber (0.5.19 at least) destroys a dont-fallback stream whose target
+  # isn't there unless it has node.linger, which makes it wait: without it the
+  # speakers play raw, with no DSP (2026-12-08, after Omarchy 4.6). Every model's
+  # speaker graph gets node.linger; a graph with no such stream stops the build.
+  python3 - build/pipewire/*.conf <<'EOF'
+import json, sys
+for path in sys.argv[1:]:
+    with open(path) as f:
+        conf = json.load(f)
+    lingered = 0
+    for module in conf["context.modules"]:
+        playback = module["args"].get("playback.props", {})
+        if playback.get("node.dont-fallback") in (True, "true"):
+            playback["node.linger"] = True
+            lingered += 1
+    if lingered != 1:
+        sys.exit(f"{path}: {lingered} dont-fallback output streams, expected the speaker graph's one: port by hand")
+    with open(path, "w") as f:
+        json.dump(conf, f, indent=4)
+        f.write("\n")
+EOF
 }
 
 package() {

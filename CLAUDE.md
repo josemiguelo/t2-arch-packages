@@ -158,6 +158,15 @@ Packages (docs/packages.md has the test results): `apple-t2-bridge-dkms` (was `t
   mkinitcpio.conf>` (its `.d` beside it is read; `-c` reads no drop-ins), `-g <file>`, then
   `lsinitcpio -x` and the image's `config` (its `MODULES`, in load order).
 
+- **WirePlumber destroys a `node.dont-fallback` stream whose target isn't there yet, unless it
+  has `node.linger`** (2026-12-08, WirePlumber 0.5.19, `linking/find-defined-target.lua`). KaiT2en's
+  speaker graphs aim their output at the card's speaker node with `dont-fallback`, and PipeWire
+  builds them before WirePlumber makes that node: at login the speaker graph vanished and the
+  speakers played raw (`wpctl status` shows only the mic filter); a restart of PipeWire wins the
+  race and hides it. `t2-dsp`'s `build()` adds `node.linger` since pkgrel 2. Test a graph without
+  a reboot: `pw-cli -m load-module libpipewire-module-filter-chain "<args>"` with renamed nodes
+  and a `target.object` that doesn't exist; it lives as long as that `pw-cli`.
+
 - **Bonded Bluetooth LE devices only reconnect while no LE discovery runs** (2026-11-19): the
   kernel's reconnect scan (passive, accept list, 30 ms of every 60) gives way to discovery, and
   t2-drop kept discovery running (30 ms of every 300, restarted every ~10 s) to spot AirDrop
