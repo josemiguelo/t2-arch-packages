@@ -29,6 +29,13 @@
 #                       doesn't survive it (KaiT2en's rule)
 # Not while linux-t2 is installed (its t2bce wants pm_async=off; the file is
 # shared by every kernel's entry), and only on T2 Macs.
+#
+# Limine only. Omarchy 4.6 boots new installs and switched machines with
+# systemd-boot, which never reads limine-entry-tool.d, but keeps Intel Macs on
+# Limine (the ISO's installer and omarchy-boot-switch both refuse them). Where
+# omarchy-boot-backend says systemd-boot is managed anyway, this refuses with an
+# error instead of writing a file nobody reads; Omarchy before 4.6 has no
+# omarchy-boot-backend and boots only Limine.
 set -euo pipefail
 
 CONF=/etc/limine-entry-tool.d/t2-mac.conf
@@ -51,6 +58,14 @@ t2_mac() {
 }
 
 applicable() { t2_mac && ! pacman -Q linux-t2 &>/dev/null; }
+
+limine_only() {
+  command -v omarchy-boot-backend >/dev/null || return 0
+  if omarchy-boot-backend --managed | grep -qx systemd-boot; then
+    echo "t2-kernel-args: this Mac boots (or is moving to) systemd-boot, and t2-kernel-args only writes Limine's $CONF: the T2 kernel arguments are missing from its boot entries" >&2
+    exit 1
+  fi
+}
 is_canonical() { [[ -f $CONF ]] && [[ $(<"$CONF") == "$(canonical)" ]]; }
 
 write() {
@@ -76,10 +91,11 @@ rebuild() {
 
 case ${1:-} in
   --print) canonical ;;
-  --check) applicable || exit 0; is_canonical ;;
-  --write) applicable || exit 0; is_canonical || write ;;
+  --check) applicable || exit 0; limine_only; is_canonical ;;
+  --write) applicable || exit 0; limine_only; is_canonical || write ;;
   "")
     applicable || exit 0
+    limine_only
     is_canonical && exit 0
     echo "t2-kernel-args: $CONF isn't the T2 Mac's; writing it and rebuilding the boot image"
     write
