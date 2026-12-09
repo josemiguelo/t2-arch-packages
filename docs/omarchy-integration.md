@@ -17,7 +17,7 @@ keep doing their jobs. There are two real risks: each new kernel minor (7.3 came
 | **t2-arch-packages** (`josemiguelo/t2-arch-packages`, a signed pacman repo) | KaiT2en's drivers and tools as Arch packages, and everything T2 that isn't configuration: the DKMS modules, the services and apps, the T2 panel on Omarchy's bar (`t2-omarchy-plugins` and a tab per package), the kernel arguments (`t2-kernel-args`), `t2-dkms-guard`, the keyring. Two meta-packages hold it together: `t2-mac` (every T2 Mac) and `t2-mac-hybrid` (hybrid graphics); a new package reaches installed Macs as a new dependency of them. [packages.md](packages.md) lists them all | Every time pacman installs or updates them, from the GitHub release `repo` |
 | **omarchy fork**, branch `t2-kait2en-stable` (`josemiguelo/omarchy`) | Replaces upstream's T2 support (`linux-t2` plus `t2fanrd`) with stock `linux-omarchy` plus your packages: `install/hardware/apple/fix-t2.sh`, `install/hardware/pacman.sh`, the package list | **Only during installation** |
 | **omarchy-iso fork**, branch `t2-kait2en` (`josemiguelo/omarchy-iso`) | Builds the ISO that runs that installer: picks `linux-omarchy` on T2 Macs, trusts your repo key, adds the repo to the ISO's pacman configs, populates hardware keyrings once the target's keyring is ready | Only when building the ISO and installing |
-| **dotfiles** (`~/.local/share/chezmoi`, `loadouts/.etc/t2/`) | The `t2-*` scripts: the owner's preferences and per-person setup only (the charge limit, the key swaps, Hybrid once, the stable channel, the Wi-Fi firmware fallback, Touch ID's finger and PAM); no software since 2026-11-16, no service switched on since 2026-11-17 | Whenever you run `loadout` (status, sync, run) |
+| **dotfiles** (`~/Repos/gh/josemiguelo/dotfiles`, `loadouts/t2/`) | The `t2-*` scripts: the owner's preferences and per-person setup only (the charge limit, the key swaps, Hybrid once, the stable channel, the Wi-Fi firmware fallback, Touch ID's finger and PAM); no software since 2026-11-16, no service switched on since 2026-11-17 | Whenever you run `loadout` (status, sync, run) |
 
 The omarchy fork has one branch, `t2-kait2en-stable` (its default on GitHub): the T2 commits on
 the commit Omarchy's stable package is built from (the `_commit` in omarchy-pkgs'
@@ -220,12 +220,15 @@ database:
 - At each Omarchy release, rebase `t2-kait2en-stable` onto the commit the new stable package is
   built from. All of upstream's changes since the last release arrive then, at once: watching
   `upstream/quattro`'s migrations (above) gives the warning in advance.
-- **4.6's installer boots new installs with systemd-boot, not Limine**, and `t2-kernel-args`
-  only writes Limine's drop-in: a T2 Mac installed from a 4.6-based ISO would boot without the
-  T2 kernel arguments. Not solved yet; the omarchy-iso fork is still on 4.5's installer. Installed
-  Macs that update to 4.6 stay on Limine.
-- Build with `--stable` (the command is in the dotfiles' `docs/t2-macbook.md`). Before booting
-  the stick, check it lists `omarchy-settings`, not `omarchy-settings-dev`.
+- Rebase the omarchy-iso fork's `t2-kait2en` onto upstream's ISO release for it (`v1.1.2` for
+  4.6, done 2026-12-08).
+- **4.6's installer boots new installs with systemd-boot, but keeps Intel Macs on Limine** (as
+  `omarchy-boot-switch` does), so `t2-kernel-args`' Limine drop-in covers a fresh install too.
+  Should upstream change that, `t2-kernel-args` fails loudly instead of writing a file
+  systemd-boot never reads (since pkgrel 3).
+- Build with `--stable`, from the omarchy-pkgs commit that released the stable version the fork
+  sits on (the README's steps). Before booting the stick, check it lists `omarchy-settings`,
+  not `omarchy-settings-dev`.
 
 ### Never
 
