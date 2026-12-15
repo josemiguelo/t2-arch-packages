@@ -8,7 +8,7 @@ import qs.Commons as Commons
 import qs.Ui
 
 // The T2 Mac's one place on the bar (t2-omarchy-plugins): a tab for each T2
-// feature whose package is installed (Mac: battery, power, fans; Ambient Light;
+// feature whose package is installed (fans, power draw; Ambient Light;
 // AirShare; Sidecar; ...), each package's tab loaded from
 // /usr/share/t2-omarchy/tabs/<id>/Tab.qml while the panel is open. The icon
 // carries a dot while AirShare is visible or Sidecar streams (a tab's

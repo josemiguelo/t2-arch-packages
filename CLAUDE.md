@@ -45,8 +45,8 @@ Packages (docs/packages.md has the test results): `apple-t2-bridge-dkms` (was `t
   no package ships any more. Each package ships a tab under `/usr/share/t2-omarchy/tabs/<id>/`
   (`Tab.qml`, `tab.json`: title, icon, order, indicator unit; a helper beside it) and its menu
   entries under `/usr/share/t2-omarchy/menu/<name>.jsonc`, and depends on `t2-omarchy-plugins`.
-  Tabs: `battery` (t2-smc-control: battery, power, charge limit, SMC clock), `fans`
-  (t2-fan-control: the curve or the SMC, the target, both fans, temperatures), `graphics`
+  Tabs: `fans` (t2-fan-control: the curve or the SMC, the target, both fans, temperatures, the
+  power draw, the SMC clock when it's off), `graphics`
   (t2-boot-gpu: Hybrid or Discrete from the next boot through pkexec, what runs now, whether the
   Radeon is awake; the owner's dotfiles only pick Hybrid once, the tab owns the choice), `trackpad`
   (t2-force-click: click pressure, force click, its pressure and action), `light` (t2-truetone), `airshare` (t2-airshare, with its Share-menu entries;
@@ -58,6 +58,10 @@ Packages (docs/packages.md has the test results): `apple-t2-bridge-dkms` (was `t
   closeRequested signal. The fork's first login runs the setup; an installed Mac runs it once
   after an update adds the panel. KaiT2en's GNOME apps become tabs and their GTK launchers go (the
   binaries stay where they are the daemons: t2-fancontrol-gtk, t2-smc-control, t2-force-click).
+  No Battery tab since 2026-12-14 (the owner): Omarchy's battery panel is the only one, and its
+  toggle (UPower's) the only thing that sets the charge limit on the owner's Mac;
+  `t2-charge-limit.service` still writes one at boot for whoever has `/etc/t2-charge-limit.conf`,
+  which undoes that toggle's "off" at every boot.
   No owner's name in plugin ids or code: it all goes to the fork. The dotfiles keep only where
   the panel sits.
   Review fixes (2026-11-16, a review of the day's work): tabs poll only while the panel is open
@@ -72,7 +76,7 @@ Packages (docs/packages.md has the test results): `apple-t2-bridge-dkms` (was `t
 - **Software goes in packages, never in the dotfiles' scripts** (the owner, 2026-11-16): sleep
   hooks, udev rules, units, watchers, uwsm env snippets ship with a package (`/usr/lib/...`,
   `/usr/share/uwsm/env-hyprland.d/`); the dotfiles only set preferences and options (e.g.
-  `/etc/t2-charge-limit.conf`, the key swaps) and per-person setup (Touch ID's finger). A service
+  the charge limit's number, the key swaps) and per-person setup (Touch ID's finger). A service
   a feature needs is enabled by the fork's `fix-t2.sh`, never by the dotfiles (2026-11-17: the
   encoders `t2-ave` and `t2-boot-gpu.service` were only enabled by the dotfiles, so Sidecar was
   dead on a fresh install; a fake-T2 VM install found it); something per user goes in

@@ -92,14 +92,17 @@ What each of those gives you, in more detail.
 A single icon on Omarchy's bar opens a panel with a tab for each T2 feature
 installed:
 
-- **Battery:** charge, time left, power draw, the charge limit and battery health.
-- **Fans:** fan speeds and temperatures, the fan curve or the SMC's control, the target temperature.
+- **Fans:** fan speeds and temperatures, the fan curve or the SMC's control, the target temperature, the power draw.
 - **Graphics:** Hybrid or Discrete from the next boot, and whether the Radeon is asleep.
 - **Trackpad:** click pressure, Force Click on or off, how hard, and its action.
 - **Ambient Light:** True Tone, its strength, automatic brightness.
 - **AirShare:** be visible to phones and Macs nearby, send files, the clipboard
   or the last screenshot, the files received lately, trusted devices.
 - **Sidecar:** the second screen on or off, extended or mirrored, its size, pairing a new device.
+
+The battery is in Omarchy's own battery panel: charge, time left, health and the
+charge limit switch. When a calibration charge goes past your limit, a
+notification says so.
 
 The icon shows a dot while you're visible to AirDrop and Quick Share senders,
 or while Sidecar is on. Everything also works from the command line.

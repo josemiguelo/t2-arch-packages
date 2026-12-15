@@ -1,0 +1,13 @@
+[Unit]
+Description=Tell the user when a calibration charge lifts the battery charge limit
+ConditionPathIsDirectory=/sys/module/t2smc
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=/usr/lib/t2-smc-control/t2-calibration-notify
+Restart=on-failure
+RestartSec=30s
+
+[Install]
+WantedBy=graphical-session.target

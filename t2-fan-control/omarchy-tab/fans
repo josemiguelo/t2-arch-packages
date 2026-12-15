@@ -1,19 +1,26 @@
 #!/usr/bin/env python3
 """The T2 panel's Fans tab helper: t2-fan-control's daemon (through its socket,
-/run/t2-fancontrol/daemon.sock) and the T2 SMC's temperatures (t2smc's hwmon,
-world-readable), as the session user.
+/run/t2-fancontrol/daemon.sock) and the T2 SMC's temperatures, power draw and
+clock (t2smc's hwmon and rtc, world-readable), as the session user.
 
-  status            JSON: fans (curve on/off, target, percent, each fan), temps
+  status            JSON: fans (curve on/off, target, percent, each fan), temps,
+                    power (system and processor watts), clockOffset (seconds)
   auto on|off       the custom curve drives the fans, or the SMC's own control
   target <30-100>   the system temperature the curve cools to (keeps the curve)
+  sync-clock        the SMC's clock to the system time (pkexec hwclock: asks
+                    for the admin password)
 
 The daemon takes changes from root or the active session's user only.
 """
 
 import glob
 import json
+import os
 import socket
+import subprocess
 import sys
+import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 FAN_SOCKET = "/run/t2-fancontrol/daemon.sock"
@@ -26,18 +33,30 @@ def read(path, default=None):
         return default
 
 
-def smc_temps():
-    """{SMC key: °C} from t2smc's hwmon."""
+def smc(kind, scale, digits=None):
+    """{SMC key: value} of t2smc's temp* (m°C) or power* (µW) sensors."""
     for d in glob.glob("/sys/class/hwmon/hwmon*"):
         if read(f"{d}/name") not in ("t2smc", "macsmc"):
             continue
         out = {}
-        for label in Path(d).glob("temp*_label"):
+        for label in Path(d).glob(f"{kind}*_label"):
             value = read(label.with_name(label.name.replace("_label", "_input")))
             if value and value.lstrip("-").isdigit():
-                out[read(label)] = round(int(value) / 1000)
+                out[read(label)] = round(int(value) / scale, digits)
         return out
     return {}
+
+
+def rtc_offset():
+    """Seconds the SMC's clock is off the system's, and its rtc dir."""
+    for d in glob.glob("/sys/class/rtc/rtc*"):
+        if (read(f"{d}/name") or "").startswith("t2smc"):
+            try:
+                rtc = datetime.strptime(f"{read(f'{d}/date')} {read(f'{d}/time')}", "%Y-%m-%d %H:%M:%S")
+            except ValueError:
+                return None, d
+            return round(rtc.replace(tzinfo=timezone.utc).timestamp() - time.time()), d
+    return None, None
 
 
 def request(line):
@@ -94,8 +113,13 @@ def done(reply):
 def main(argv):
     cmd = argv[0] if argv else "status"
     if cmd == "status":
-        t = smc_temps()
-        print(json.dumps({"fans": fans(), "temps": {"ambient": t.get("TA0V"), "battery": t.get("TB0T")}}))
+        t, p = smc("temp", 1000), smc("power", 1e6, 1)
+        print(json.dumps({
+            "fans": fans(),
+            "temps": {"ambient": t.get("TA0V"), "battery": t.get("TB0T")},
+            "power": {"system": p.get("PSTR"), "cpu": p.get("PCPT")},
+            "clockOffset": rtc_offset()[0],
+        }))
     elif cmd == "auto" and len(argv) == 2 and argv[1] in ("on", "off"):
         done(request(f"SET_ACTIVE {1 if argv[1] == 'on' else 0}"))
     elif cmd == "target" and len(argv) == 2 and argv[1].isdigit():
@@ -103,6 +127,12 @@ def main(argv):
         if not curve:
             sys.exit("no fan daemon")
         done(request(f"SET_CURVE {max(30, min(100, int(argv[1])))} {curve}"))
+    elif cmd == "sync-clock":
+        d = rtc_offset()[1]
+        if not d:
+            sys.exit("no T2 SMC clock")
+        dev = f"/dev/{os.path.basename(d)}"
+        sys.exit(subprocess.run(["pkexec", "/usr/sbin/hwclock", "--rtc", dev, "--utc", "--systohc"]).returncode)
     else:
         sys.exit(__doc__)
 

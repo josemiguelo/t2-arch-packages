@@ -22,18 +22,20 @@
 #
 # No GTK window: its launcher entry and icon aren't installed. The fans are the
 # Fans tab of the T2 panel on Omarchy's bar (ours, below; the panel is
-# t2-omarchy-plugins'), which talks to this daemon; the binary stays, since it
-# is the daemon (`--daemon`).
+# t2-omarchy-plugins'), which talks to this daemon and also shows the power draw
+# and the SMC's clock when it's off; the binary stays, since it is the daemon
+# (`--daemon`).
 
 pkgname=t2-fan-control
 _ver=0.1.0
 pkgver=0.1.0.r27.8c7f725
-pkgrel=3
+pkgrel=4
 pkgdesc="Fan control daemon for Apple T2 Macs, with the T2 panel's Fans tab (KaiT2en)"
 arch=('x86_64')
 url="https://github.com/kaiT2en/KaiT2en-Fedora"
 license=('GPL-3.0-or-later')
-depends=('gtk4' 'libadwaita' 't2smc-dkms' 'python' 't2-omarchy-plugins')
+# polkit and util-linux: the Fans tab sets the SMC's clock (pkexec hwclock).
+depends=('gtk4' 'libadwaita' 'polkit' 't2smc-dkms' 'python' 'util-linux' 't2-omarchy-plugins')
 makedepends=('git' 'cargo')
 # No conflicts=(t2fanrd): both can coexist on a dual-kernel system, since the
 # unit only starts where t2smc is loaded. Drop t2fanrd once linux-t2 is gone.

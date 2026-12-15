@@ -1,0 +1,36 @@
+#!/bin/bash
+# t2-calibration-notify: tells the session user why the battery charges past its
+# limit. t2-smc-gaugingd lifts a charge limit (t2smc's
+# battery_charge_limit_suspended) for a full charge now and then, so the gauge
+# stays accurate, and Omarchy's battery panel goes on showing the limit as on.
+# One notification per calibration charge, when the battery is charging with
+# the limit lifted. Run by t2-calibration-notify.service; the attribute has no
+# change event, so it looks once a minute, as t2-smc-gaugingd does.
+hwmon_dir=${T2_HWMON_DIR:-/sys/class/hwmon}
+battery=${T2_BATTERY:-/sys/class/power_supply/BAT0}
+interval=${T2_CALIBRATION_INTERVAL:-60}
+# Cleared when the limit is back, so a restart of the session doesn't repeat it.
+stamp=${XDG_RUNTIME_DIR:?}/t2-calibration-notified
+
+smc=
+for d in "$hwmon_dir"/hwmon*; do
+  if [[ $(<"$d/name") == t2smc ]]; then smc=$d; fi
+done
+[[ -n $smc ]] || { echo "no t2smc hwmon" >&2; exit 1; }
+
+while :; do
+  suspended=$(<"$smc/battery_charge_limit_suspended") || exit 1
+  if [[ $suspended == 0 ]]; then
+    rm -f "$stamp"
+  elif [[ ! -e $stamp ]]; then
+    limit=$(<"$smc/battery_charge_limit") || exit 1
+    status=$(<"$battery/status") || exit 1
+    # With no limit (100) there's nothing to explain.
+    if [[ $status == Charging ]] && (( limit < 100 )); then
+      notify-send -a "Battery" -i battery "Calibration charge" \
+        "The battery charges to 100% this time, to keep its gauge accurate. Your $limit% charge limit comes back by itself." &&
+        : >"$stamp"
+    fi
+  fi
+  sleep "$interval"
+done

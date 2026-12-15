@@ -9,9 +9,10 @@ import qs.Ui
 
 // The Fans tab of the T2 panel (t2.panel; t2-fan-control's, for KaiT2en's Fan
 // Control window): the custom curve or the SMC's own control, the temperature
-// the curve cools to, both fans' speed, and the main temperatures. The `fans`
-// helper beside this file talks to t2-fan-control's daemon (it takes changes
-// from the active session's user only) and reads t2smc's temperatures.
+// the curve cools to, both fans' speed, the main temperatures, the power draw,
+// and the SMC's clock when it's off. The `fans` helper beside this file talks to
+// t2-fan-control's daemon (it takes changes from the active session's user only)
+// and reads t2smc's sensors and clock.
 Item {
   id: root
   // Set by the T2 panel (t2.panel), which shows this tab.
@@ -32,13 +33,15 @@ Item {
   property real target: 80
   property string error: ""
 
-  // Keyboard cursor: the fan curve switch, the target slider.
+  // Keyboard cursor: the fan curve switch, the target slider, the clock sync
+  // (when it shows).
   property bool cursorActive: false
   property int cursorIndex: 1
   readonly property bool installed: s !== null
   readonly property var fans: installed ? s.fans : null
   readonly property bool fansOk: fans !== null && !!fans.available
-  readonly property var rows: [1, 2]
+  readonly property bool clockOff: installed && s.clockOffset !== null && Math.abs(s.clockOffset) > 5
+  onClockOffChanged: if (!clockOff && cursorIndex === 3) cursorIndex = 2
 
   function refresh() { if (!statusProc.running) statusProc.running = true }
 
@@ -56,7 +59,7 @@ Item {
 
   function moveCursor(dy) {
     if (!cursorActive) { cursorActive = true; return }
-    cursorIndex = Math.max(1, Math.min(2, cursorIndex + dy))
+    cursorIndex = Math.max(1, Math.min(clockOff ? 3 : 2, cursorIndex + dy))
   }
 
   // ←/→ on the "Cool to" row moves it; elsewhere they switch the panel's tabs.
@@ -66,7 +69,10 @@ Item {
     return true
   }
 
-  function activateCursor() { if (cursorIndex === 1 && fansOk) setAuto(!fans.auto) }
+  function activateCursor() {
+    if (cursorIndex === 1 && fansOk) setAuto(!fans.auto)
+    else if (cursorIndex === 3 && clockOff) act(["sync-clock"])
+  }
 
   function textKey(t) {
     if ((t === "f" || t === "F") && fansOk) setAuto(!fans.auto)
@@ -287,8 +293,45 @@ Item {
         detail: root.s ? "Battery " + root.deg(root.s.temps.battery) + " · room " + root.deg(root.s.temps.ambient) : ""
         value: ""
       }
+
+      InfoRow {
+        visible: root.installed && root.s.power.system !== null
+        icon: "󱐋"
+        label: "Power draw"
+        detail: root.installed && root.s.power.cpu !== null ? "Processor " + root.s.power.cpu + " W" : ""
+        value: root.installed ? root.s.power.system + " W" : ""
+      }
     }
 
+    CursorSurface {
+      visible: root.clockOff
+      width: parent.width
+      hasCursor: root.cursorActive && root.cursorIndex === 3
+      foreground: root.foreground
+      implicitHeight: clockText.implicitHeight + Style.spacing.rowPaddingX
+
+      MouseArea {
+        anchors.fill: parent
+        hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
+        onEntered: { root.cursorActive = true; root.cursorIndex = 3 }
+        onClicked: root.act(["sync-clock"])
+      }
+
+      Text {
+        id: clockText
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.verticalCenter: parent.verticalCenter
+        anchors.leftMargin: Style.space(10)
+        text: root.clockOff ? "The SMC's clock is " + Math.abs(root.s.clockOffset) + " s off: sync it (asks for your password)" : ""
+        textFormat: Text.PlainText
+        color: root.foreground
+        font.family: root.fontFamily
+        font.pixelSize: Style.font.bodySmall
+        elide: Text.ElideRight
+      }
+    }
   }
 
   component InfoRow: Item {
