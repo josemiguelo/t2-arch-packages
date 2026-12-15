@@ -1,7 +1,7 @@
 # KaiT2en on Omarchy: how the fork works and how to maintain it
 
-State as of 2026-12-08 (first written 2026-11-12), on `t2-macbook-omarchy` (MacBookPro16,1),
-Omarchy 4.6.0 stable, `linux-omarchy` 7.3.6-15. The owner-facing overview is the
+State as of 2026-12-15 (first written 2026-11-12), on `t2-macbook-omarchy` (MacBookPro16,1),
+Omarchy 4.6.1 stable, `linux-omarchy` 7.3.6-17. The owner-facing overview is the
 [README](../README.md).
 
 **In short:** the fork only matters while Omarchy is being installed. On the running system,
@@ -23,7 +23,7 @@ The omarchy fork has one branch, `t2-kait2en-stable` (its default on GitHub): th
 the commit Omarchy's stable package is built from (the `_commit` in omarchy-pkgs'
 `pkgbuilds/omarchy/PKGBUILD`). **The Mac's ISO is built from it, with `--stable`.** This is a
 personal project and nothing goes upstream, so there's no branch on upstream's `quattro` (one
-existed until 2026-11-12). The omarchy-iso fork also has one branch, `t2-kait2en`: the ISO builder,
+existed until 2026-11-12). The omarchy-iso fork's T2 branch is `t2-kait2en`: the ISO builder,
 whose `--stable` produces stable ISOs.
 
 ## 2. What happens during an install
@@ -220,10 +220,12 @@ database:
 - At each Omarchy release, rebase `t2-kait2en-stable` onto the commit the new stable package is
   built from. All of upstream's changes since the last release arrive then, at once: watching
   `upstream/quattro`'s migrations (above) gives the warning in advance.
-- Rebase the omarchy-iso fork's `t2-kait2en` onto upstream's ISO release for it (`v1.1.2` for
-  4.6, done 2026-12-08).
+- Rebase the omarchy-iso fork's `t2-kait2en` onto upstream's ISO release for it (`v1.2.0` for
+  4.6.1). Both forks were rebased on 2026-12-15; no 4.6.1 ISO has been built or tested yet.
 - **4.6's installer boots new installs with systemd-boot, but keeps Intel Macs on Limine** (as
   `omarchy-boot-switch` does), so `t2-kernel-args`' Limine drop-in covers a fresh install too.
+  Since `v1.2.0` the image carries systemd-boot and the installer swaps Limine in on a Mac,
+  before `fix-t2.sh` runs.
   Should upstream change that, `t2-kernel-args` fails loudly instead of writing a file
   systemd-boot never reads (since pkgrel 3).
 - Build with `--stable`, from the omarchy-pkgs commit that released the stable version the fork
