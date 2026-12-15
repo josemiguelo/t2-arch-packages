@@ -221,7 +221,8 @@ database:
   built from. All of upstream's changes since the last release arrive then, at once: watching
   `upstream/quattro`'s migrations (above) gives the warning in advance.
 - Rebase the omarchy-iso fork's `t2-kait2en` onto upstream's ISO release for it (`v1.2.0` for
-  4.6.1). Both forks were rebased on 2026-12-15; no 4.6.1 ISO has been built or tested yet.
+  4.6.1). Both forks were rebased on 2026-12-15, and the ISO built from them installed
+  and booted in a VM with a fake T2 chip that day, not yet on a Mac.
 - **4.6's installer boots new installs with systemd-boot, but keeps Intel Macs on Limine** (as
   `omarchy-boot-switch` does), so `t2-kernel-args`' Limine drop-in covers a fresh install too.
   Since `v1.2.0` the image carries systemd-boot and the installer swaps Limine in on a Mac,
